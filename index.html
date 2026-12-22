@@ -15,6 +15,9 @@
     font: 13px system-ui, sans-serif; pointer-events: none;
     text-shadow: 0 1px 3px #000;
   }
+  @media (max-width: 640px) {
+    .hint { left: 8px; bottom: 6px; font-size: 11px; }
+  }
 </style>
 </head>
 <body>
@@ -229,7 +232,7 @@ const ROWS = [
 
 function layoutBanner(text, maxW) {
   // wrap text into lines that fit maxW; shrink font if too many lines
-  let fs = clamp(H * 0.02, 8, 14);
+  let fs = clamp(H * 0.02, 7, 14);
   let lines;
   for (let tryI = 0; tryI < 4; tryI++) {
     ctx.font = `${fs}px 'Lilita One', 'Trebuchet MS', sans-serif`;
@@ -252,9 +255,10 @@ function layoutBanner(text, maxW) {
 }
 
 function initBoats() {
-  const starts = [W * 0.10, W * 0.62, -140, W * 0.38, W * 0.88];
+  // spread boats evenly across the loop so they don't clump on narrow screens
+  const starts = MESSAGES.map((m, i) => i * (W + 520) / MESSAGES.length - 260);
   const rows  = [1, 2, 0, 1, 2];            // spread across depth rows
-  const maxW = Math.max(170, Math.min(W * 0.44, 340, H * 0.62));
+  const maxW = Math.max(180, Math.min(W * 0.58, 360, H * 0.62));
   boats = MESSAGES.map((m, i) => ({
     msg: m,
     x: starts[i % starts.length],
@@ -471,11 +475,16 @@ function drawTextLayer(now) {
   const p = (now - textAnim.t0) / textAnim.dur;
   if (p >= 1) { textAnim = null; return; }
   const a = p < 0.15 ? p / 0.15 : p > 0.82 ? (1 - p) / 0.18 : 1;
-  const sc = 1.35 - 0.35 * Math.min(1, p / 0.22);
-  const fs = Math.round(Math.min(64, W * 0.085));
+  let sc = 1.35 - 0.35 * Math.min(1, p / 0.22);
   const msg = 'SELAMAT ULANG TAHUN';
+  // fit to screen width (crucial on phones)
+  let fs = Math.round(Math.min(64, W * 0.085));
+  ctx.font = `${fs}px Bungee, 'Arial Black', sans-serif`;
+  while (ctx.measureText(msg).width > W * 0.94 && fs > 14) { fs -= 2; ctx.font = `${fs}px Bungee, 'Arial Black', sans-serif`; }
   ctx.save();
   ctx.translate(W / 2, H * 0.30);
+  const fitW = ctx.measureText(msg).width || 1;
+  sc = Math.min(sc, (W * 0.96) / fitW); // pop-in never overflows the screen
   ctx.scale(sc, sc);
   ctx.globalAlpha = Math.max(0, a);
   ctx.font = `${fs}px Bungee, 'Arial Black', sans-serif`;
@@ -515,10 +524,16 @@ function drawClickTexts(now) {
     const p = (now - t.t0) / t.dur;
     if (p >= 1) { clickTexts.splice(i, 1); continue; }
     const a = p < 0.12 ? p / 0.12 : p > 0.75 ? (1 - p) / 0.25 : 1;
-    const fs = Math.round(Math.min(44, W * 0.055));
     const msg = `Selamat Ulang Tahun ${B_NAME}`;
+    // fit to screen width (crucial on phones)
+    let fs = Math.round(Math.min(44, W * 0.055));
+    const fitMax = (W * 0.92) / t.s; // account for the random scale
+    ctx.font = `${fs}px Bungee, 'Arial Black', sans-serif`;
+    while (ctx.measureText(msg).width > fitMax && fs > 10) { fs -= 2; ctx.font = `${fs}px Bungee, 'Arial Black', sans-serif`; }
+    const halfW = (ctx.measureText(msg).width * t.s) / 2;
+    const cx = Math.max(halfW + 6, Math.min(W - halfW - 6, t.x)); // stay on screen
     ctx.save();
-    ctx.translate(t.x, t.y - 30 * p); // gentle rise while visible
+    ctx.translate(cx, t.y - 30 * p); // gentle rise while visible
     ctx.scale(t.s, t.s);
     ctx.rotate(t.r);
     ctx.globalAlpha = Math.max(0, a);
@@ -554,10 +569,16 @@ function drawClickTexts(now) {
 // RENDER LOOP
 // ---------------------------------------------------------------------
 function resize() {
-  W = cvs.width = innerWidth;
-  H = cvs.height = innerHeight;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cvs.width = W * dpr; cvs.height = H * dpr;
+  cvs.style.width = W + 'px'; cvs.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   HORIZON = H * 0.78;
-  fxC.width = W; fxC.height = H;
+  bgC.width = W * dpr; bgC.height = H * dpr;
+  bgX.setTransform(dpr, 0, 0, dpr, 0, 0);
+  fxC.width = W * dpr; fxC.height = H * dpr;
+  fxX.setTransform(dpr, 0, 0, dpr, 0, 0);
   makeBackground();
   initBoats();
 }
@@ -623,10 +644,10 @@ function tick() {
   }
   fxX.globalAlpha = 1;
 
-  ctx.drawImage(bgC, 0, 0);
+  ctx.drawImage(bgC, 0, 0, W, H);
   updateBoats();
   for (const b of boats) drawBoat(b, now);
-  ctx.drawImage(fxC, 0, 0);
+  ctx.drawImage(fxC, 0, 0, W, H);
   for (const s of twinkle) {
     ctx.globalAlpha = 0.3 + 0.6 * Math.abs(Math.sin(now * 0.001 * s.sp + s.ph));
     ctx.fillStyle = '#dfe8ff';
