@@ -20,35 +20,37 @@
 <script>
 /* =====================================================================
    FIREWORKS — NIGHT CITY BIRTHDAY EDITION
-   - Procedural background: stars, city skyline, blue bridge, water
-   - Bursts: chrysanthemum / palm / crackle + HEART ("love") fireworks
-   - Big finale at start -> "SELAMAT ULANG TAHUN" text
-   - A boat sails left->right on the water carrying a banner
-     "Selamat Ulang Tahun Adell"
+   - Procedural background: stars, city skyline, suspension bridge, water
+   - Bursts: chrysanthemum / palm / crackle / MEGA + heart ("love") fireworks
+   - Big finale at start -> "SELAMAT ULANG TAHUN"
+   - 5 boats sail left->right, each carrying ONE birthday message banner
    Self-contained: no images, no dependencies.
    ===================================================================== */
 
 // ---- edit these for other people ------------------------------------
 const B_NAME = "Adell";
+const MESSAGES = [
+  `Selamat Ulang Tahun ${B_NAME}`,
+  "Selamat bertambah usia! Semoga tahun ini penuh cerita seru, kesehatan, dan semua yang kamu usahakan tercapai",
+  "Terima kasih sudah selalu ada. Semoga kamu selalu dikelilingi orang-orang baik",
+  "Selamat ulang tahun! Semoga dompetmu setebal doa-doamu",
+  "Happy birthday! Semoga tahun ini membawa lebih banyak tawa, ketenangan, dan hal-hal indah yang selama ini kamu impikan. Wishing you the happiest year ahead!"
+];
 
 const cvs = document.getElementById('c');
 const ctx = cvs.getContext('2d');
-
-// offscreen layers
 const bgC = document.createElement('canvas'), bgX = bgC.getContext('2d');
 const fxC = document.createElement('canvas'), fxX = fxC.getContext('2d');
 
-let W, H, HORIZON;
-let twinkle = [];
+let W, H, HORIZON, twinkle = [], boats = [];
 
-// --- tuning -----------------------------------------------------------
 const GRAVITY  = 0.08;
 const FRICTION = 0.985;
-const FADE     = 0.14;
-// ----------------------------------------------------------------------
+const FADE     = 0.12;   // smaller = longer trails = busier sky
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
 const GOLD = [[255, 200, 120], [255, 170, 90], [255, 220, 150], [255, 240, 200]];
 const CORE = [[120, 150, 255], [190, 130, 255], [90, 190, 255], [255, 120, 220]];
@@ -90,28 +92,7 @@ function makeBackground() {
   buildSkyline(x, hz, 0.10, 0.20, '#0a1322', 0);
   buildSkyline(x, hz, 0.14, 0.30, '#04070d', 1);
 
-  // bridge (right side, suspension, blue-lit)
-  const bt = hz - 0.24 * H;
-  const t1 = W * 0.64, t2 = W * 0.88;
-  const deckY = hz - 0.05 * H;
-  x.save();
-  x.strokeStyle = 'rgba(70, 150, 200, 0.28)';
-  x.lineWidth = 5; bridgePath(x, t1, t2, bt, deckY); x.stroke();
-  x.strokeStyle = 'rgba(130, 200, 255, 0.95)';
-  x.lineWidth = 1.6; bridgePath(x, t1, t2, bt, deckY); x.stroke();
-  x.strokeStyle = 'rgba(130, 200, 255, 0.35)';
-  x.lineWidth = 1;
-  for (let hx = t1 + 12; hx < t2 - 6; hx += 12) {
-    const sag = 1 - Math.pow((hx - (t1 + t2) / 2) / ((t2 - t1) / 2), 2);
-    const cy = bt + (deckY - bt) * 0.92 * sag;
-    x.beginPath(); x.moveTo(hx, cy); x.lineTo(hx, deckY); x.stroke();
-  }
-  x.strokeStyle = 'rgba(130, 200, 255, 0.95)';
-  x.lineWidth = 2.4;
-  [t1, t2].forEach(tx => { x.beginPath(); x.moveTo(tx, hz); x.lineTo(tx, bt); x.stroke(); });
-  x.fillStyle = 'rgba(200, 230, 255, 0.8)';
-  for (let dx = W * 0.4; dx < W * 0.99; dx += 9) x.fillRect(dx, deckY - 1, 2, 2);
-  x.restore();
+  drawBridge(x, hz);
 
   // water reflections
   function smear(cx, topY, len, color, w) {
@@ -123,29 +104,90 @@ function makeBackground() {
     x.fillRect(cx - w / 2, topY, w, len);
     x.globalAlpha = 1;
   }
+  const t1 = W * 0.58, t2 = W * 0.82;
   smear(t1, hz, H * 0.12, 'rgba(90,170,230,0.35)', 5);
   smear(t2, hz, H * 0.12, 'rgba(90,170,230,0.35)', 5);
   for (let i = 0; i < 14; i++) {
-    const rx = Math.random() * W;
-    smear(rx, hz + 2, rand(H * 0.03, H * 0.09),
+    smear(Math.random() * W, hz + 2, rand(H * 0.03, H * 0.09),
           Math.random() < 0.7 ? 'rgba(255,190,110,0.22)' : 'rgba(255,230,180,0.18)', rand(2, 5));
   }
   x.strokeStyle = 'rgba(180, 210, 255, 0.06)';
   for (let i = 0; i < 26; i++) {
-    const yy = hz + Math.random() * (H - hz);
-    const xx = Math.random() * W, ww = rand(20, 90);
+    const yy = hz + Math.random() * (H - hz), xx = Math.random() * W, ww = rand(20, 90);
     x.lineWidth = rand(1, 2.5);
     x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx + ww, yy); x.stroke();
   }
 }
 
-function bridgePath(x, t1, t2, top, deckY) {
-  x.beginPath();
-  x.moveTo(W * 0.40, deckY);
-  x.quadraticCurveTo(t1, top + 2, (t1 + t2) / 2, top + (deckY - top) * 0.55);
-  x.quadraticCurveTo(t2, top + 2, W * 0.99, deckY);
-  x.moveTo(t1, top); x.lineTo(t1, deckY);
-  x.moveTo(t2, top); x.lineTo(t2, deckY);
+/* Proper suspension bridge: two towers, main cable with catenary-ish
+   sag, side spans to anchor points, vertical hangers, deck with lights */
+function drawBridge(x, hz) {
+  const t1 = W * 0.58, t2 = W * 0.82;
+  const top = hz - 0.21 * H;          // tower tops
+  const deckY = hz - 0.045 * H;       // deck level
+  const xA = W * 0.44, xB = W * 0.985;// deck anchor ends
+  const sagY = top + (deckY - top) * 0.78;
+
+  // deck
+  x.strokeStyle = 'rgba(20, 30, 50, 0.9)';
+  x.lineWidth = 3;
+  x.beginPath(); x.moveTo(xA, deckY); x.lineTo(xB, deckY); x.stroke();
+  x.strokeStyle = 'rgba(130, 200, 255, 0.5)';
+  x.lineWidth = 1;
+  x.beginPath(); x.moveTo(xA, deckY - 1.5); x.lineTo(xB, deckY - 1.5); x.stroke();
+
+  // cable path (glow pass + bright pass + hangers)
+  const cy = 2 * sagY - top; // control point so the main span's lowest point reaches sagY
+  function cablePath() {
+    x.beginPath();
+    x.moveTo(xA, deckY);
+    x.quadraticCurveTo(t1 - (t1 - xA) * 0.35, top - 2, t1, top);      // left side span
+    x.quadraticCurveTo((t1 + t2) / 2, cy, t2, top);                  // main span
+    x.quadraticCurveTo(t2 + (xB - t2) * 0.35, top + 2, xB, deckY);    // right side span
+  }
+  x.strokeStyle = 'rgba(60, 130, 190, 0.30)';
+  x.lineWidth = 6; cablePath(); x.stroke();
+  x.strokeStyle = 'rgba(140, 205, 255, 0.95)';
+  x.lineWidth = 1.6; cablePath(); x.stroke();
+
+  // towers (two legs + crossbar)
+  function tower(tx) {
+    x.strokeStyle = 'rgba(60, 130, 190, 0.35)';
+    x.lineWidth = 7;
+    x.beginPath(); x.moveTo(tx, hz); x.lineTo(tx, top); x.stroke();
+    x.strokeStyle = 'rgba(160, 215, 255, 1)';
+    x.lineWidth = 2.2;
+    x.beginPath(); x.moveTo(tx, hz); x.lineTo(tx, top); x.stroke();
+    x.lineWidth = 1.6;
+    x.beginPath(); x.moveTo(tx - 5, top + 8); x.lineTo(tx + 5, top + 8); x.stroke(); // crossbar
+    x.fillStyle = '#cfe8ff';
+    x.beginPath(); x.arc(tx, top, 2.2, 0, 7); x.fill();
+  }
+  tower(t1); tower(t2);
+
+  // hangers — main span (follow the quadratic, same control point cy)
+  x.strokeStyle = 'rgba(140, 205, 255, 0.4)';
+  x.lineWidth = 1;
+  const cx0 = t1, cx1 = t2;
+  for (let i = 1; i < 9; i++) {
+    const t = i / 9;
+    const px = cx0 + (cx1 - cx0) * t;
+    const py = (1 - t) * (1 - t) * top + 2 * (1 - t) * t * cy + t * t * top;
+    x.beginPath(); x.moveTo(px, py + 1); x.lineTo(px, deckY); x.stroke();
+  }
+  // hangers — side spans (straight, fewer)
+  x.strokeStyle = 'rgba(140, 205, 255, 0.28)';
+  for (let i = 1; i <= 3; i++) {
+    const f = i / 4;
+    const pxL = xA + (t1 - xA) * f, pyL = deckY + (top - deckY) * f;
+    x.beginPath(); x.moveTo(pxL, pyL + 1); x.lineTo(pxL, deckY); x.stroke();
+    const pxR = t2 + (xB - t2) * f, pyR = top + (deckY - top) * f;
+    x.beginPath(); x.moveTo(pxR, pyR + 1); x.lineTo(pxR, deckY); x.stroke();
+  }
+
+  // deck lights
+  x.fillStyle = 'rgba(210, 235, 255, 0.85)';
+  for (let dx = xA + 6; dx < xB; dx += 10) x.fillRect(dx, deckY - 3.5, 2, 2);
 }
 
 function buildSkyline(x, hz, minH, maxH, color, lit) {
@@ -174,46 +216,162 @@ function buildSkyline(x, hz, minH, maxH, color, lit) {
 }
 
 // ---------------------------------------------------------------------
-// PARTICLES / ROCKETS
+// BOATS — one per message
+// ---------------------------------------------------------------------
+const ROWS = [
+  { yf: 0.16, s: 0.68, sp: 0.30 },  // far, small, slow
+  { yf: 0.42, s: 0.95, sp: 0.45 },
+  { yf: 0.70, s: 1.15, sp: 0.60 },  // near, big, fast
+];
+
+function layoutBanner(text, maxW) {
+  // wrap text into lines that fit maxW; shrink font if too many lines
+  let fs = clamp(H * 0.02, 8, 14);
+  let lines;
+  for (let tryI = 0; tryI < 4; tryI++) {
+    ctx.font = `bold ${fs}px Verdana, sans-serif`;
+    const words = text.split(' ');
+    lines = [];
+    let cur = '';
+    for (const w of words) {
+      const t = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(t).width > maxW - 14 && cur) { lines.push(cur); cur = w; }
+      else cur = t;
+    }
+    if (cur) lines.push(cur);
+    if (lines.length * fs * 1.2 + 10 <= H * 0.24) break;
+    fs *= 0.82;
+  }
+  ctx.font = `bold ${fs}px Verdana, sans-serif`;
+  const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
+  return { lines, fs, bannerW: Math.min(maxW, Math.ceil(widest) + 16),
+           bannerH: lines.length * fs * 1.2 + 10 };
+}
+
+function initBoats() {
+  const starts = [W * 0.10, W * 0.62, -140, W * 0.38, W * 0.88];
+  const rows  = [1, 2, 0, 1, 2];            // spread across depth rows
+  const maxW = Math.max(170, Math.min(W * 0.44, 340, H * 0.62));
+  boats = MESSAGES.map((m, i) => ({
+    msg: m,
+    x: starts[i % starts.length],
+    speed: ROWS[rows[i]].sp * rand(0.92, 1.08),
+    row: ROWS[rows[i]],
+    b: layoutBanner(m, maxW),
+  }));
+}
+
+function drawBoat(b, now) {
+  const s = b.row.s;
+  const by = HORIZON + (H - HORIZON) * b.row.yf + Math.sin(now * 0.0016 + b.x * 0.01) * 2.2 * s;
+  const bx = b.x;
+  const { lines, fs, bannerW, bannerH } = b.b;
+  const sW = bannerW * s, sH = bannerH * s;
+  const hull = 62 * s;
+
+  // wake
+  ctx.strokeStyle = `rgba(200, 220, 255, ${0.10 * s})`;
+  ctx.lineWidth = 2 * s;
+  ctx.beginPath(); ctx.moveTo(bx - hull * 0.6, by + 9 * s); ctx.lineTo(bx - hull * 0.6 - 55 * s, by + 13 * s); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx + hull * 0.6, by + 9 * s); ctx.lineTo(bx + hull * 0.6 + 30 * s, by + 12 * s); ctx.stroke();
+
+  // hull
+  ctx.fillStyle = '#17110a';
+  ctx.beginPath();
+  ctx.moveTo(bx - hull * 0.6, by);
+  ctx.lineTo(bx + hull * 0.6, by);
+  ctx.lineTo(bx + hull * 0.42, by + 13 * s);
+  ctx.lineTo(bx - hull * 0.45, by + 13 * s);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 190, 110, 0.4)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(bx - hull * 0.6, by); ctx.lineTo(bx + hull * 0.6, by); ctx.stroke();
+  ctx.fillStyle = '#ffd9a0';
+  ctx.beginPath(); ctx.arc(bx + hull * 0.5, by + 3 * s, 2 * s, 0, 7); ctx.fill();
+
+  // mast at the front (right side; boat moves right), banner trails behind
+  const mx = bx + hull * 0.22;
+  const mastH = sH + 26 * s;
+  const mt = by - mastH;
+  ctx.strokeStyle = '#0d0a06';
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath(); ctx.moveTo(mx, by); ctx.lineTo(mx, mt); ctx.stroke();
+
+  // fluttering banner
+  const N = 24;
+  const fx0 = mx - sW, fy0 = mt + 4 * s;
+  const ampNow = i => 2.6 * s * (i / N);
+  ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const px = fx0 + (sW / N) * i;
+    const py = fy0 + Math.sin(now * 0.0032 + i * 0.5 + bx * 0.004) * ampNow(i);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  for (let i = N; i >= 0; i--) {
+    const px = fx0 + (sW / N) * i;
+    ctx.lineTo(px, fy0 + sH + Math.sin(now * 0.0032 + i * 0.5 + bx * 0.004) * ampNow(i));
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#f2e2c4';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(150, 40, 60, 0.85)';
+  ctx.lineWidth = 1.2 * s;
+  ctx.stroke();
+
+  // banner text, line by line
+  ctx.fillStyle = '#8c2f39';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lh = fs * s * 1.2;
+  const ty0 = fy0 + (sH - lines.length * lh) / 2 + lh / 2;
+  ctx.font = `bold ${fs * s}px Verdana, sans-serif`;
+  lines.forEach((ln, li) => {
+    const wob = Math.sin(now * 0.0032 + (li + 1) * 0.4 + bx * 0.004) * 1.4 * s;
+    ctx.fillText(ln, fx0 + sW / 2, ty0 + li * lh + wob);
+  });
+}
+
+function updateBoats() {
+  for (const b of boats) {
+    b.x += b.speed * b.row.s;
+    const s = b.row.s;
+    if (b.x - b.b.bannerW * s > W + 60) b.x = -b.b.bannerW * s - 40 * s;
+  }
+}
+
+// ---------------------------------------------------------------------
+// FIREWORKS
 // ---------------------------------------------------------------------
 const rockets = [], particles = [];
-let nextSpawn = 0, nextHeart = 0;
+let nextSpawn = 0, nextHeart = 0, nextMega = 0;
 
 function newParticle(x, y, color, o) {
-  const p = {
-    x, y, color,
-    life: o.life, max: o.life,
-    size: o.size || 2,
-    grav: o.grav || 1,
-    flick: o.flick || 0,
-    ph: Math.random() * 7,
-    t: 0,
-    trail: [],
-    vx: 0, vy: 0,
-  };
-  return p;
+  return { x, y, color, life: o.life, max: o.life, size: o.size || 2,
+           grav: o.grav || 1, flick: o.flick || 0, ph: Math.random() * 7,
+           t: 0, trail: [], vx: 0, vy: 0 };
 }
 
 function launchRocket() {
-  const x = rand(W * 0.15, W * 0.85);
+  const x = rand(W * 0.12, W * 0.88);
   const target = rand(H * 0.08, H * 0.45);
-  const vy = -Math.sqrt(2 * GRAVITY * (H - target));
-  rockets.push({ x, y: H, vx: rand(-0.5, 0.5), vy, color: pick(GOLD), trail: [] });
+  rockets.push({ x, y: H, vx: rand(-0.5, 0.5),
+                 vy: -Math.sqrt(2 * GRAVITY * (H - target)),
+                 color: pick(GOLD), trail: [] });
 }
 
 function chrys(x, y, scale) {
-  const outer = pick(GOLD), inner = pick(CORE);
   const s = scale || 1;
-  for (let i = 0; i < 70 * s | 0; i++) {
-    const c = outer.map(v => Math.max(0, Math.min(255, v + ((Math.random() * 50 - 25) | 0))));
-    const p = newParticle(x, y, c, { life: rand(50, 75) | 0, size: rand(1.4, 2.4) * Math.min(1.4, s) });
+  const outer = pick(GOLD), inner = pick(CORE);
+  for (let i = 0; i < (84 * s | 0); i++) {
+    const c = outer.map(v => clamp(v + ((Math.random() * 50 - 25) | 0), 0, 255));
+    const p = newParticle(x, y, c, { life: rand(50, 78) | 0, size: rand(1.4, 2.4) * Math.min(1.5, s) });
     const a = Math.random() * Math.PI * 2, sp = rand(5.2, 6.4) * s;
     p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp;
     particles.push(p);
   }
-  for (let i = 0; i < 34 * s | 0; i++) {
-    const c = inner.map(v => Math.max(0, Math.min(255, v + ((Math.random() * 40 - 20) | 0))));
-    const p = newParticle(x, y, c, { life: rand(40, 58) | 0, size: rand(1.6, 3) * Math.min(1.4, s) });
+  for (let i = 0; i < (40 * s | 0); i++) {
+    const c = inner.map(v => clamp(v + ((Math.random() * 40 - 20) | 0), 0, 255));
+    const p = newParticle(x, y, c, { life: rand(40, 58) | 0, size: rand(1.6, 3) * Math.min(1.5, s) });
     const a = Math.random() * Math.PI * 2, sp = rand(1.2, 3.2) * s;
     p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp;
     particles.push(p);
@@ -227,7 +385,7 @@ function chrys(x, y, scale) {
 }
 
 function palm(x, y) {
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 18; i++) {
     const p = newParticle(x, y, pick([pick(GOLD), pick(CORE), pick(MISC)]),
                           { life: rand(70, 100) | 0, size: rand(1.2, 2), grav: 1.9 });
     const a = Math.random() * Math.PI * 2, sp = rand(2.8, 4.4);
@@ -239,7 +397,7 @@ function palm(x, y) {
 function crackle(x, y) {
   const c = pick(MISC);
   for (let i = 0; i < 60; i++) {
-    const cc = c.map(v => Math.max(0, Math.min(255, v + ((Math.random() * 60 - 30) | 0))));
+    const cc = c.map(v => clamp(v + ((Math.random() * 60 - 30) | 0), 0, 255));
     const p = newParticle(x, y, cc, { life: rand(16, 30) | 0, size: rand(1, 1.8),
                                       flick: Math.random() < 0.4 ? 1 : 0 });
     const a = Math.random() * Math.PI * 2, sp = rand(5.5, 9);
@@ -248,40 +406,34 @@ function crackle(x, y) {
   }
 }
 
-// HEART ("love") firework: particles are launched so they MEET on a
-// heart curve, hold the shape briefly, then droop and fade.
 function heart(x, y) {
-  const n = 110;
-  const T = 45;                    // frames until the heart forms
-  const R = rand(58, 86) * (W < 600 ? 0.7 : 1);
-  const c = pick(PINK).map(v => Math.max(0, Math.min(255, v + ((Math.random() * 30 - 15) | 0))));
+  const n = 110, T = 45;
+  const R = rand(58, 92) * (W < 600 ? 0.7 : 1);
+  const c = pick(PINK).map(v => clamp(v + ((Math.random() * 30 - 15) | 0), 0, 255));
   for (let i = 0; i < n; i++) {
     const u = (i / n) * Math.PI * 2;
-    // classic heart parametric curve (scaled)
     const hx = 16 * Math.pow(Math.sin(u), 3);
     const hy = 13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(4 * u) - Math.cos(6 * u);
     const s = R / 17;
     const dx = hx * s, dy = -hy * s;
-    // velocity that arrives exactly at (x+dx, y+dy) after T frames
     const p = newParticle(x, y, c, { life: T + rand(30, 60) | 0, size: rand(1.5, 2.3) });
     p.vx = dx / T;
     p.vy = (dy - 0.5 * GRAVITY * T * T) / T;
-    p.hold = T;  // keep speed constant until the shape forms, then let gravity take over
+    p.hold = T;
     particles.push(p);
   }
 }
 
 function explode(x, y) {
   const k = Math.random();
-  if (k < 0.52) chrys(x, y, 1);
+  if (k < 0.52) chrys(x, y, 1.25);
   else if (k < 0.78) palm(x, y);
   else crackle(x, y);
 }
 
-// the BIG one (finale)
 function bigBurst(x, y) {
-  chrys(x, y, 1.7);
-  for (let i = 0; i < 40; i++) {
+  chrys(x, y, 1.9);
+  for (let i = 0; i < 36; i++) {
     const p = newParticle(x, y, [255, 255, 255], { life: rand(40, 60) | 0, size: 2.2, flick: 1 });
     const a = Math.random() * Math.PI * 2, sp = rand(3, 10);
     p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp;
@@ -290,21 +442,19 @@ function bigBurst(x, y) {
 }
 
 // ---------------------------------------------------------------------
-// BIRTHDAY TEXT + BOAT
+// BIRTHDAY TEXT + SCHEDULING
 // ---------------------------------------------------------------------
-let textAnim = null;   // { t0, dur }
+let textAnim = null;
 const FINALE_AT = performance.now() + 2200;
-const boat = { x: -120, speed: 0.55 };
-const bannerText = `Selamat Ulang Tahun ${B_NAME}`;
 
 function maybeFinale(now) {
-  if (!textAnim && !window.__finale && now >= FINALE_AT) {
-    window.__finale = true;
-    bigBurst(W * 0.5, H * 0.26);
-    setTimeout(() => { bigBurst(W * 0.32, H * 0.34); }, 350);
-    setTimeout(() => { bigBurst(W * 0.70, H * 0.34); }, 650);
-    setTimeout(() => { textAnim = { t0: performance.now(), dur: 6000 }; }, 500);
-  }
+  if (window.__finale) return;
+  if (now < FINALE_AT) return;
+  window.__finale = true;
+  bigBurst(W * 0.5, H * 0.24);
+  setTimeout(() => bigBurst(W * 0.30, H * 0.34), 350);
+  setTimeout(() => bigBurst(W * 0.72, H * 0.34), 650);
+  setTimeout(() => { textAnim = { t0: performance.now(), dur: 6500 }; }, 500);
 }
 
 function drawTextLayer(now) {
@@ -325,78 +475,8 @@ function drawTextLayer(now) {
   ctx.shadowBlur = 28;
   ctx.fillStyle = '#ffe9b8';
   ctx.fillText('SELAMAT ULANG TAHUN', 0, 0);
-  ctx.shadowBlur = 0;
   ctx.restore();
-}
-
-function drawBoat(now) {
-  boat.x += boat.speed;
-  if (boat.x > W + 140) boat.x = -140;
-  const by = HORIZON + (H - HORIZON) * 0.40 + Math.sin(now * 0.0016) * 2.2;
-  const bx = boat.x;
-
-  // wake
-  ctx.strokeStyle = 'rgba(200, 220, 255, 0.12)';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(bx - 40, by + 9); ctx.lineTo(bx - 95, by + 13); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(bx + 40, by + 9); ctx.lineTo(bx + 70, by + 12); ctx.stroke();
-
-  // hull
-  ctx.fillStyle = '#17110a';
-  ctx.beginPath();
-  ctx.moveTo(bx - 36, by);
-  ctx.lineTo(bx + 36, by);
-  ctx.lineTo(bx + 26, by + 13);
-  ctx.lineTo(bx - 28, by + 13);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 190, 110, 0.4)';
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(bx - 36, by); ctx.lineTo(bx + 36, by); ctx.stroke();
-  // bow light
-  ctx.fillStyle = '#ffd9a0';
-  ctx.beginPath(); ctx.arc(bx + 31, by + 3, 2, 0, 7); ctx.fill();
-
-  // mast (front = right side, boat moves right)
-  const mx = bx + 14, mt = by - 48;
-  ctx.strokeStyle = '#0d0a06';
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(mx, by); ctx.lineTo(mx, mt); ctx.stroke();
-
-  // banner flag, trailing behind the mast (left side), fluttering
-  const fw = Math.min(158, W * 0.36), fh = 34;
-  const fx0 = mx - fw, fy0 = mt + 4;
-  const N = 22;
-  ctx.beginPath();
-  for (let i = 0; i <= N; i++) {
-    const px = fx0 + (fw / N) * i;
-    const amp = 2.6 * (i / N);                       // free end waves most
-    const py = fy0 + Math.sin(now * 0.0035 + i * 0.55) * amp;
-    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
-  }
-  for (let i = N; i >= 0; i--) {
-    const px = fx0 + (fw / N) * i;
-    const amp = 2.6 * (i / N);
-    ctx.lineTo(px, fy0 + fh + Math.sin(now * 0.0035 + i * 0.55) * amp);
-  }
-  ctx.closePath();
-  ctx.fillStyle = '#f2e2c4';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(150, 40, 60, 0.8)';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-
-  // banner text (fits the flag width)
-  let fs = 11;
-  ctx.font = `bold ${fs}px Verdana, sans-serif`;
-  const tw = ctx.measureText(bannerText).width;
-  if (tw > fw - 12) fs = Math.max(7, fs * (fw - 12) / tw);
-  ctx.font = `bold ${fs}px Verdana, sans-serif`;
-  ctx.fillStyle = '#8c2f39';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const wob = Math.sin(now * 0.0035 + 2) * 1.6;
-  ctx.fillText(bannerText, fx0 + fw / 2, fy0 + fh / 2 + wob);
+  ctx.globalAlpha = 1;
 }
 
 // ---------------------------------------------------------------------
@@ -408,6 +488,7 @@ function resize() {
   HORIZON = H * 0.78;
   fxC.width = W; fxC.height = H;
   makeBackground();
+  initBoats();
 }
 addEventListener('resize', resize);
 resize();
@@ -415,27 +496,26 @@ resize();
 function tick() {
   const now = performance.now();
 
-  // fade fx layer (trails), background stays crisp
   fxX.globalCompositeOperation = 'destination-out';
   fxX.fillStyle = `rgba(0,0,0,${FADE})`;
   fxX.fillRect(0, 0, W, H);
 
-  // auto launches
-  if (now >= nextSpawn) { launchRocket(); nextSpawn = now + rand(300, 900); }
+  // busy sky: frequent rockets + periodic MEGA + periodic hearts
+  if (now >= nextSpawn) { launchRocket(); if (Math.random() < 0.4) launchRocket(); nextSpawn = now + rand(160, 420); }
+  if (now >= nextMega) { chrys(rand(W * 0.2, W * 0.8), rand(H * 0.10, H * 0.34), 2.1); nextMega = now + rand(5500, 9500); }
   if (now >= nextHeart) { heart(rand(W * 0.25, W * 0.75), rand(H * 0.2, H * 0.45)); nextHeart = now + rand(9000, 14000); }
-  nextHeart = nextHeart || now + 5000;
+  nextMega = nextMega || now + 3500;
+  nextHeart = nextHeart || now + 6000;
   maybeFinale(now);
 
   fxX.globalCompositeOperation = 'lighter';
 
-  // rockets
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
     r.vx *= FRICTION; r.vy *= FRICTION; r.vy += GRAVITY;
     r.x += r.vx; r.y += r.vy;
     r.trail.push([r.x, r.y]);
     if (r.trail.length > 12) r.trail.shift();
-
     for (let j = 0; j < r.trail.length; j++) {
       const a = (j + 1) / r.trail.length;
       fxX.globalAlpha = a * 0.7;
@@ -445,20 +525,14 @@ function tick() {
     fxX.globalAlpha = 1;
     fxX.fillStyle = 'rgb(255,240,200)';
     fxX.beginPath(); fxX.arc(r.x, r.y, 2, 0, 7); fxX.fill();
-
     if (r.vy >= 0) { explode(r.x, r.y); rockets.splice(i, 1); }
   }
 
-  // particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.t++;
-    if (p.hold) {                       // heart shaping: no friction yet
-      p.hold--;
-    } else {
-      p.vx *= FRICTION;
-      p.vy *= FRICTION;
-    }
+    if (p.hold) p.hold--;
+    else { p.vx *= FRICTION; p.vy *= FRICTION; }
     p.vy += GRAVITY * p.grav;
     p.x += p.vx; p.y += p.vy;
     p.life--;
@@ -478,9 +552,9 @@ function tick() {
   }
   fxX.globalAlpha = 1;
 
-  // compose
   ctx.drawImage(bgC, 0, 0);
-  drawBoat(now);
+  updateBoats();
+  for (const b of boats) drawBoat(b, now);
   ctx.drawImage(fxC, 0, 0);
   for (const s of twinkle) {
     ctx.globalAlpha = 0.3 + 0.6 * Math.abs(Math.sin(now * 0.001 * s.sp + s.ph));
@@ -496,7 +570,6 @@ requestAnimationFrame(tick);
 
 addEventListener('pointerdown', e => {
   explode(e.clientX, e.clientY);
-  // 1 in 4 clicks is a heart
   if (Math.random() < 0.25) heart(e.clientX, Math.max(60, e.clientY - 60));
 });
 </script>
