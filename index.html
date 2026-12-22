@@ -453,6 +453,7 @@ function bigBurst(x, y) {
 // BIRTHDAY TEXT + SCHEDULING
 // ---------------------------------------------------------------------
 let textAnim = null;
+const clickTexts = [];
 const FINALE_AT = performance.now() + 2200;
 
 function maybeFinale(now) {
@@ -504,6 +505,48 @@ function drawTextLayer(now) {
   ctx.lineWidth = Math.max(1, fs * 0.025);
   ctx.strokeText(msg, 0, 0);
   ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+// mini-3D birthday text that appears at every click/explosion
+function drawClickTexts(now) {
+  for (let i = clickTexts.length - 1; i >= 0; i--) {
+    const t = clickTexts[i];
+    const p = (now - t.t0) / t.dur;
+    if (p >= 1) { clickTexts.splice(i, 1); continue; }
+    const a = p < 0.12 ? p / 0.12 : p > 0.75 ? (1 - p) / 0.25 : 1;
+    const fs = Math.round(Math.min(44, W * 0.055));
+    const msg = `Selamat Ulang Tahun ${B_NAME}`;
+    ctx.save();
+    ctx.translate(t.x, t.y - 30 * p); // gentle rise while visible
+    ctx.scale(t.s, t.s);
+    ctx.rotate(t.r);
+    ctx.globalAlpha = Math.max(0, a);
+    ctx.font = `${fs}px Bungee, 'Arial Black', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // extrusion (5 layers)
+    const depth = fs * 0.05;
+    for (let k = 5; k >= 1; k--) {
+      const q = 1 - k / 5;
+      ctx.fillStyle = `rgb(${Math.round(62 + 48 * q)}, ${Math.round(28 + 30 * q)}, ${Math.round(12 + 18 * q)})`;
+      ctx.fillText(msg, k * depth * 0.7, k * depth);
+    }
+    // gold face + glow
+    const g = ctx.createLinearGradient(0, -fs * 0.4, 0, fs * 0.4);
+    g.addColorStop(0, '#fff6d8');
+    g.addColorStop(0.5, '#ffd75e');
+    g.addColorStop(1, '#ff9d2e');
+    ctx.shadowColor = 'rgba(255, 170, 60, 0.9)';
+    ctx.shadowBlur = fs * 0.4;
+    ctx.fillStyle = g;
+    ctx.fillText(msg, 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(120, 60, 10, 0.45)';
+    ctx.lineWidth = Math.max(0.8, fs * 0.02);
+    ctx.strokeText(msg, 0, 0);
+    ctx.restore();
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -591,6 +634,7 @@ function tick() {
   }
   ctx.globalAlpha = 1;
   drawTextLayer(now);
+  drawClickTexts(now);
 
   requestAnimationFrame(tick);
 }
@@ -599,6 +643,15 @@ requestAnimationFrame(tick);
 addEventListener('pointerdown', e => {
   explode(e.clientX, e.clientY);
   if (Math.random() < 0.25) heart(e.clientX, Math.max(60, e.clientY - 60));
+  clickTexts.push({
+    x: e.clientX,
+    y: Math.min(Math.max(e.clientY - 70, 90), H * 0.62),
+    t0: performance.now(),
+    dur: 5200,
+    r: rand(-0.06, 0.06),
+    s: rand(0.85, 1.15)
+  });
+  if (clickTexts.length > 6) clickTexts.shift();
 });
 </script>
 </body>
